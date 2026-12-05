@@ -20,6 +20,8 @@ body { width: var(--w, 1080px); height: var(--h, 1350px); overflow: hidden; }
   -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
 }
 .slide * { box-sizing: border-box; }
+/* Texto e conteúdo sempre por cima das formas decorativas */
+.slide > :not(.circulo):not(.forma):not(.foto-cheia):not(.veu):not(.livre) { position: relative; z-index: 1; }
 .slide p, .slide h1, .slide h2, .slide h3, .slide ul, .slide ol { margin: 0; }
 
 /* Fundos (texto já vem na cor certa) */

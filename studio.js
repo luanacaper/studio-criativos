@@ -589,9 +589,10 @@ function exemplo() {
   <div class="rodape"><span>@negocioscreators</span><span>1/6</span></div>
 </section>` },
     { id: id(), nome: 'Público', html: `<section class="slide bg-salvia">
-  <div class="circulo" style="width:420px;height:420px;left:-150px;bottom:-170px;background:var(--creme)"></div>
+  <div class="circulo" style="width:460px;height:460px;right:-170px;top:-170px;background:var(--creme)"></div>
   <span class="rotulo" style="background:var(--creme)">${p('salvia', 34)}Ajuste 2</span>
-  <h2 class="titulo" style="margin-top:40px">Mostre quem te <span class="t-creme">assiste</span></h2>
+  <div class="espaco"></div>
+  <h2 class="titulo">Mostre quem te <span class="t-creme">assiste</span></h2>
   <div class="bloco" style="background:var(--chocolate);color:var(--creme)">
     <ul class="lista">
       <li>${p('salvia', 44)}<span>Idade e gênero do público</span></li>
@@ -617,14 +618,14 @@ function exemplo() {
   <span class="rotulo" style="background:var(--terracota);color:var(--creme)">${p('creme', 34)}Ajuste 4</span>
   <h2 class="titulo" style="margin-top:30px">Tenha <span class="t-terracota">pacotes</span>, não um preço solto</h2>
   <div class="coluna" style="gap:18px;margin-top:20px">
-    <div class="bloco linha-flex" style="background:var(--terracota);color:var(--creme);justify-content:space-between"><span class="sub" style="font-weight:800">Básico</span><span class="corpo">1 reels</span></div>
-    <div class="bloco linha-flex" style="background:var(--chocolate);color:var(--creme);justify-content:space-between;translate:40px 0"><span class="sub" style="font-weight:800">Completo</span><span class="corpo">reels + stories</span></div>
-    <div class="bloco linha-flex" style="background:var(--terracota);color:var(--creme);justify-content:space-between;translate:80px 0"><span class="sub" style="font-weight:800">Campanha</span><span class="corpo">+ uso de imagem</span></div>
+    <div class="bloco linha-flex" style="width:820px;background:var(--terracota);color:var(--creme);justify-content:space-between"><span class="sub" style="font-weight:800">Básico</span><span class="corpo">1 reels</span></div>
+    <div class="bloco linha-flex" style="width:820px;background:var(--chocolate);color:var(--creme);justify-content:space-between;translate:42px 0"><span class="sub" style="font-weight:800">Completo</span><span class="corpo">reels + stories</span></div>
+    <div class="bloco linha-flex" style="width:820px;background:var(--terracota);color:var(--creme);justify-content:space-between;translate:84px 0"><span class="sub" style="font-weight:800">Campanha</span><span class="corpo">+ uso de imagem</span></div>
   </div>
   <div class="rodape"><span>@negocioscreators</span><span>4/6</span></div>
 </section>` },
     { id: id(), nome: 'Link vivo', html: `<section class="slide bg-terracota">
-  <div class="circulo" style="width:300px;height:300px;right:-90px;bottom:180px;background:var(--mostarda)"></div>
+  <div class="circulo" style="width:380px;height:380px;right:-110px;top:180px;background:var(--mostarda)"></div>
   <span class="rotulo" style="color:var(--terracota)">${p('terracota', 34)}Ajuste 5</span>
   <div class="espaco"></div>
   <span class="adesivo" style="background:var(--creme);color:var(--terracota);align-self:flex-start;transform:rotate(4deg)">PDF de 2024? 👀</span>
