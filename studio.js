@@ -13,11 +13,16 @@ const DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSear
 function sbFalso() {
   const chave = 'studio-demo', ler = () => { try { return JSON.parse(localStorage.getItem(chave)) || {}; } catch (e) { return {}; } };
   const gravar = b => localStorage.setItem(chave, JSON.stringify(b));
-  const consulta = t => { const f = { t, eq: {}, ids: null, cols: '' }; const q = {
+  const consulta = t => { const f = { t, eq: {}, ids: null, cols: '', pref: null }; const q = {
     select(c) { f.cols = c || ''; return q; }, eq(k, v) { f.eq[k] = v; return q; }, in(k, v) { f.ids = v; return q; }, order() { return q; }, limit() { return q; },
+    like(k, v) { f.pref = v.replace(/%$/, ''); return q; },
+    delete() { f.apagar = true; return q; },
     then(ok, erro) { let data;
       if (t === 'nc_admins') data = [{ email: 'teste@local' }];
-      else { const b = ler(); data = Object.entries(b[f.eq.col] || {}).filter(([id]) => !f.ids || f.ids.includes(id)).map(([id, d]) => f.cols.includes('thumb:') ? { id, thumb: d.thumb } : { id, data: d, updated_at: d.atualizadoEm }); }
+      else if (f.apagar) { const b = ler(); if (b[f.eq.col]) delete b[f.eq.col][f.eq.id]; gravar(b); data = []; }
+      else { const b = ler(); data = Object.entries(b[f.eq.col] || {}).filter(([id]) => (!f.ids || f.ids.includes(id)) && (!f.pref || id.startsWith(f.pref)) && (!f.eq.id || id === f.eq.id)).map(([id, d]) => {
+        if (!f.cols.includes(':')) return { id, data: d, updated_at: d.atualizadoEm };
+        const o = { id }; f.cols.split(',').filter(c => c.includes(':')).forEach(c => { const [al, cam] = c.split(':'); o[al.trim()] = d[cam.split('->>')[1]]; }); return o; }); }
       return Promise.resolve({ data, error: null }).then(ok, erro); },
     upsert(r) { const b = ler(); (b[r.col] = b[r.col] || {})[r.id] = r.data; gravar(b); return Promise.resolve({ error: null }); } }; return q; };
   return { from: consulta, auth: { getSession: async () => ({ data: { session: { user: { email: 'teste@local' } } } }), signOut: async () => {} },
@@ -198,7 +203,7 @@ const ED_CSS = `.__hov{outline:calc(2px/var(--z,1)) dashed rgba(201,154,46,.9)!i
 .__dentro{outline:calc(2px/var(--z,1)) dotted #7F9A6B!important;outline-offset:8px}
 [contenteditable=true]{outline:calc(3px/var(--z,1)) solid #9CAF88!important;cursor:text}
 [data-oculto]{visibility:visible!important;opacity:.2!important}
-body{cursor:default;user-select:none;-webkit-user-select:none} [contenteditable=true],[contenteditable=true] *{user-select:text;-webkit-user-select:text} body.__ferr,body.__ferr *{cursor:crosshair!important}
+body.__mao,body.__mao *{cursor:grab!important} body{cursor:default;user-select:none;-webkit-user-select:none} [contenteditable=true],[contenteditable=true] *{user-select:text;-webkit-user-select:text} body.__ferr,body.__ferr *{cursor:crosshair!important}
 .__ov{position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none}
 .__h{position:absolute;width:calc(18px/var(--z,1));height:calc(18px/var(--z,1));margin:calc(-9px/var(--z,1)) 0 0 calc(-9px/var(--z,1));background:#fff;border:calc(2.5px/var(--z,1)) solid #C99A2E;border-radius:calc(5px/var(--z,1));pointer-events:auto;box-sizing:border-box}
 .__h.rot{border-radius:50%;background:#C99A2E;cursor:grab}
@@ -267,7 +272,8 @@ function prepararFrame(fr, i) {
 
 /* ---------------- Seleção ---------------- */
 const selEls = () => st.sel ? [st.sel.el, ...st.multi] : [];
-const ehGrupo = el => !!el && (el.classList.contains('grupo') || el.classList.contains('grupo-livre'));
+const ehGrupo = el => !!el && el.classList && (el.classList.contains('grupo') || el.classList.contains('grupo-livre') || el.classList.contains('recorte'));
+const ehMoldura = el => !!el && el.classList && el.classList.contains('recorte');
 const TEXTO_CL = ['manchete', 'titulo', 'sub', 'corpo', 'mini', 'kicker', 'numero', 'nota', 'rotulo', 'adesivo', 'pilula'];
 function ehTexto(el) {
   const t = el.tagName; if (t === 'IMG' || t.toLowerCase() === 'svg' || ehGrupo(el)) return false;
@@ -593,7 +599,7 @@ function painelEditar() {
   if (!st.sel) {
     p.innerHTML = `<div class="sec"><span class="sec-t terracota">Como editar</span>
       <p class="dica"><b>Clique</b> seleciona · <b>Shift + clique</b> soma vários · arraste no fundo para <b>laçar</b>.<br><b>Duplo clique</b> escreve no texto (ou entra no grupo).<br><b>Arraste</b> para mover: as <b>guias rosa</b> alinham sozinhas (Alt solta).<br><b>Alças</b> mudam o tamanho; a bolinha de cima <b>gira</b>.<br><b>Ctrl+C / Ctrl+V</b> copia e cola, até entre slides e carrosséis. <b>Ctrl+G</b> agrupa.<br><b>Ctrl+Z</b> desfaz · <b>Delete</b> apaga · <b>setas</b> ajustam.</p></div>
-      <div class="sec"><span class="sec-t mostarda">Ferramentas</span><p class="dica"><b>V</b> selecionar · <b>T</b> texto · <b>R</b> retângulo · <b>O</b> elipse · <b>L</b> linha · <b>A</b> seta · <b>P</b> caneta</p></div>
+      <div class="sec"><span class="sec-t mostarda">Ferramentas</span><p class="dica"><b>V</b> selecionar · <b>H</b> mão · <b>T</b> texto · <b>R</b> retângulo · <b>O</b> elipse · <b>L</b> linha · <b>A</b> seta · <b>P</b> caneta de vetor · <b>B</b> lápis · <b>C</b> comentário · <b>Espaço</b> segura para arrastar a tela · <b>Ctrl + roda</b> zoom</p></div>
       ${tema().regras ? '<div class="sec"><span class="sec-t salvia">Dica da marca</span><p class="dica">No máximo <b>3 cores da marca por slide</b> e <b>uma palavra em destaque</b> por manchete. O botão “Conferir marca” avisa quando passar.</p></div>' : ''}`;
     return;
   }
@@ -619,7 +625,7 @@ function painelEditar() {
       <p class="dica">O texto do slide acompanha a cor do fundo.</p></div>
       <div class="sec"><span class="sec-t salvia">Margens</span>${campo('Margem', 'padding', parseInt(c.paddingLeft), 0, 200, 4)}${campo('Espaço', 'gap', parseInt(c.rowGap) || 0, 0, 120, 2)}</div>`;
   }
-  if (grupo) h += `<div class="sec"><span class="sec-t salvia">Grupo</span><p class="dica">Arraste para mover tudo junto. <b>Duplo clique</b> entra no grupo para mexer num item só.</p><button class="btn claro" data-desagrupar="1">Desagrupar (Ctrl+Shift+G)</button></div>`;
+  if (grupo && !ehMoldura(el)) h += `<div class="sec"><span class="sec-t salvia">Grupo</span><p class="dica">Arraste para mover tudo junto. <b>Duplo clique</b> entra no grupo para mexer num item só.</p><button class="btn claro" data-desagrupar="1">Desagrupar (Ctrl+Shift+G)</button></div>`;
   if (temTexto) {
     const fam = (el.style.fontFamily || '').replace(/["']/g, '').split(',')[0].trim();
     h += `<div class="sec"><span class="sec-t terracota">Texto</span>
@@ -652,10 +658,9 @@ function painelEditar() {
       <p class="dica" style="margin-top:10px">Ajuste o foco para o <b>rosto ficar inteiro</b>.</p>
       ${campo('Foco ↔', 'opx', op[0] || 50, 0, 100, 1, '%')}${campo('Foco ↕', 'opy', isNaN(op[1]) ? 30 : op[1], 0, 100, 1, '%')}
       ${campo('Largura', 'width', parseInt(c.width), 40, dims()[0], 2)}${campo('Altura', 'height', parseInt(c.height), 40, dims()[1], 2)}
-      ${campo('Cantos', 'border-radius', parseInt(c.borderTopLeftRadius) || 0, 0, 600, 2)}
-      ${campo('Desfoque', 'blur', parseFloat((/blur\(([\d.]+)px\)/.exec(el.style.filter || '') || [])[1]) || 0, 0, 40, 1, 'blur')}</div>`;
+      ${campo('Cantos', 'border-radius', parseInt(c.borderTopLeftRadius) || 0, 0, 600, 2)}</div>`;
   }
-  if (!ehRaiz && !ehImg && !ehSvg && !grupo) {
+  if (!ehRaiz && !ehImg && !ehSvg && (!grupo || ehMoldura(el))) {
     const borda = c.borderTopStyle !== 'none' && parseFloat(c.borderTopWidth) > 0;
     h += `<div class="sec"><span class="sec-t salvia">Caixa</span><p class="dica">Fundo</p>${amostras(hexDe(c.backgroundColor), 'background', true)}
       <p class="dica">Borda</p>${amostras(borda ? hexDe(c.borderTopColor) : null, 'borda', true)}
@@ -664,6 +669,7 @@ function painelEditar() {
       ${campo('Largura', 'width', Math.round(parseFloat(c.width)) || 0, 10, Math.round(dims()[0] * 1.5), 2)}
       ${temTexto ? '' : campo('Altura', 'height', Math.round(parseFloat(c.height)) || 0, 4, Math.round(dims()[1] * 1.5), 2)}</div>`;
   }
+  if (window.secoesPro) h += secoesPro(el, { ehRaiz, ehImg, ehSvg, ehDes, grupo, temTexto, c });
   if (!ehRaiz) {
     const [tx, ty] = translateDe(el);
     h += `<div class="sec"><span class="sec-t mostarda">Posição</span>${botoesAlinhar(false)}
@@ -827,7 +833,7 @@ function duplicarSel() {
 /* ---------------- Painel: Camadas ---------------- */
 const NOMES = { manchete: 'Manchete', titulo: 'Título', sub: 'Subtítulo', corpo: 'Texto', mini: 'Texto pequeno', kicker: 'Chamada', rotulo: 'Rótulo', nota: 'Notinha', adesivo: 'Adesivo', numero: 'Número',
   play: 'Ícone', pontos: 'Pontos cruzados', ponto: 'Ponto', circulo: 'Círculo', bloco: 'Bloco', linha: 'Linha', foto: 'Foto', 'foto-cheia': 'Foto de fundo', veu: 'Véu', logo: 'Logo', simbolo: 'Símbolo',
-  grupo: 'Grupo', 'grupo-livre': 'Grupo', desenho: 'Desenho', forma: 'Forma', rodape: 'Rodapé', lista: 'Lista', espaco: 'Espaço', coluna: 'Coluna', 'linha-flex': 'Linha de itens', regua: 'Régua' };
+  grupo: 'Grupo', 'grupo-livre': 'Grupo', desenho: 'Desenho', forma: 'Forma', rodape: 'Rodapé', lista: 'Lista', espaco: 'Espaço', coluna: 'Coluna', 'linha-flex': 'Linha de itens', regua: 'Régua', recorte: 'Moldura', granulado: 'Granulado', shader: 'Fundo shader', caminho: 'Vetor' };
 function nomeCamada(el, curto) {
   if (el.dataset.nome) return el.dataset.nome;
   const cl = [...el.classList].find(c => NOMES[c]);
@@ -904,12 +910,12 @@ function ligarCamadas() {
 }
 
 /* ---------------- Ferramentas de desenho ---------------- */
-const FERR = { sel: 'Selecionar (V)', texto: 'Texto (T)', ret: 'Retângulo (R)', elipse: 'Elipse (O)', linha: 'Linha (L)', seta: 'Seta (A)', caneta: 'Caneta (P)' };
+const FERR = { sel: 'Selecionar (V)', mao: 'Mão (H)', texto: 'Texto (T)', ret: 'Retângulo (R)', elipse: 'Elipse (O)', linha: 'Linha (L)', seta: 'Seta (A)', caneta: 'Caneta de vetor (P)', lapis: 'Lápis (B)', comentario: 'Comentário (C)' };
 function ferramenta(f) {
   st.ferramenta = f;
   document.querySelectorAll('#ferramentas [data-ferr]').forEach(b => b.classList.toggle('ativa', b.dataset.ferr === f));
   st.frames.forEach(fr => fr?.contentDocument?.body?.classList.toggle('__ferr', f !== 'sel'));
-  if (f !== 'sel') { if (st.editando) terminarEdicao(); toast(FERR[f] + ': clique e arraste no slide. Esc volta.'); }
+  if (f !== 'sel') { if (st.editando) terminarEdicao(); toast(FERR[f] + ': ' + ((window.DICA_FERR || {})[f] || 'clique e arraste no slide.') + ' Esc volta.'); }
   desenharAlcas();
 }
 function elDe(i, html) { const t = doc(i).createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
@@ -935,6 +941,7 @@ function geomCaneta(el, pts) {
   el.querySelector('path').setAttribute('d', d);
 }
 function comecarDesenho(ev, i) {
+  if (window.ferramentasExtras && ferramentasExtras[st.ferramenta]) return ferramentasExtras[st.ferramenta](ev, i);
   ev.preventDefault();
   const f = st.ferramenta, d = doc(i), r = raiz(i), x0 = ev.clientX, y0 = ev.clientY;
   const fundo = hexDe(win(i).getComputedStyle(r).backgroundColor), T = tema();
@@ -949,7 +956,7 @@ function comecarDesenho(ev, i) {
   antes('desenho' + Math.random());
   let el; const pts = [[x0, y0]];
   if (f === 'ret' || f === 'elipse') el = elDe(i, `<div class="forma livre" style="left:${x0}px;top:${y0}px;width:1px;height:1px;background:${cor};border-radius:${f === 'elipse' ? '50%' : '24px'}"></div>`);
-  else el = elDe(i, `<svg class="desenho livre" preserveAspectRatio="none" viewBox="0 0 1 1" style="left:${x0}px;top:${y0}px;width:1px;height:1px;color:${cor};--traco:10px">${f === 'caneta' ? '<path d=""/>' : '<line/>'}${f === 'seta' ? '<path class="ponta" d=""/>' : ''}</svg>`);
+  else el = elDe(i, `<svg class="desenho livre" preserveAspectRatio="none" viewBox="0 0 1 1" style="left:${x0}px;top:${y0}px;width:1px;height:1px;color:${cor};--traco:10px">${f === 'lapis' ? '<path d=""/>' : '<line/>'}${f === 'seta' ? '<path class="ponta" d=""/>' : ''}</svg>`);
   r.append(el);
   let x1 = x0, y1 = y0;
   const mover = e => {
@@ -957,7 +964,7 @@ function comecarDesenho(ev, i) {
     if (f === 'ret' || f === 'elipse') {
       let w = x1 - x0, h = y1 - y0; if (e.shiftKey) { const m = Math.max(Math.abs(w), Math.abs(h)); w = Math.sign(w || 1) * m; h = Math.sign(h || 1) * m; }
       Object.assign(el.style, { left: Math.round(Math.min(x0, x0 + w)) + 'px', top: Math.round(Math.min(y0, y0 + h)) + 'px', width: Math.round(Math.abs(w)) + 'px', height: Math.round(Math.abs(h)) + 'px' });
-    } else if (f === 'caneta') { const u = pts[pts.length - 1]; if (Math.hypot(x1 - u[0], y1 - u[1]) >= 3) { pts.push([x1, y1]); geomCaneta(el, pts); } }
+    } else if (f === 'lapis') { const u = pts[pts.length - 1]; if (Math.hypot(x1 - u[0], y1 - u[1]) >= 3) { pts.push([x1, y1]); geomCaneta(el, pts); } }
     else { if (e.shiftKey) { const a = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * Math.PI / 4, len = Math.hypot(x1 - x0, y1 - y0); x1 = x0 + Math.cos(a) * len; y1 = y0 + Math.sin(a) * len; } geomLinha(el, x0, y0, x1, y1, f === 'seta'); }
   };
   const soltar = () => {
@@ -965,7 +972,7 @@ function comecarDesenho(ev, i) {
     const curto = Math.hypot(x1 - x0, y1 - y0) < 6;
     if (curto && (f === 'ret' || f === 'elipse')) Object.assign(el.style, { left: (x0 - 150) + 'px', top: (y0 - 150) + 'px', width: '300px', height: '300px' });
     else if (curto && (f === 'linha' || f === 'seta')) geomLinha(el, x0 - 150, y0, x0 + 150, y0, f === 'seta');
-    else if (f === 'caneta' && pts.length < 2) { el.remove(); st.hist.pop(); return; }
+    else if (f === 'lapis' && pts.length < 2) { el.remove(); st.hist.pop(); return; }
     ferramenta('sel'); serializar(i); salvarLogo(); selecionar(i, el);
   };
   d.addEventListener('pointermove', mover); d.addEventListener('pointerup', soltar);
@@ -976,7 +983,7 @@ async function painelAdicionar() {
   const p = $('#abaAdicionar'), T = tema();
   const els = Object.entries(B.ELEMENTOS).filter(([k, e]) => k !== 'foto' && (!e.so || e.so === (st.car?.tema || 'nc')));
   p.innerHTML = `<div class="sec"><span class="sec-t terracota">Textos e formas</span><div class="grade">${els.map(([k, e]) => `<button class="tile" data-el="${k}">${k === 'play' ? B.PLAY.replace('<svg', `<svg style="color:${hexNome(T.desenho)};width:34px;height:34px"`) : k === 'seta' ? B.SETA.replace('<svg', `<svg style="color:${hexNome(T.desenho)};width:34px;height:34px"`) : k === 'pontos' ? B.pontos() : '<b style="font-weight:800;font-size:15px">Aa</b>'}${e.nome}</button>`).join('')}</div></div>
-    <div class="sec"><span class="sec-t mostarda">Desenhar</span><div class="grade">${['ret', 'elipse', 'linha', 'seta', 'caneta', 'texto'].map(f => `<button class="tile" data-ferr="${f}"><b style="font-size:20px">${{ ret: '▭', elipse: '◯', linha: '╱', seta: '→', caneta: '✎', texto: 'T' }[f]}</b>${FERR[f].replace(/ \(.\)/, '')}</button>`).join('')}</div></div>
+    <div class="sec"><span class="sec-t mostarda">Desenhar</span><div class="grade">${['ret', 'elipse', 'linha', 'seta', 'caneta', 'lapis', 'texto'].map(f => `<button class="tile" data-ferr="${f}"><b style="font-size:20px">${{ ret: '▭', elipse: '◯', linha: '╱', seta: '→', caneta: '✒', lapis: '✎', texto: 'T' }[f]}</b>${FERR[f].replace(/ \(.\)/, '')}</button>`).join('')}</div></div>
     <div class="sec"><span class="sec-t chocolate">Fotos</span><button class="btn mostarda cheio" data-subir="1">⬆ Subir foto do computador</button>
       <p class="dica" style="margin:8px 0">Clique numa foto para pôr no slide (ou trocar a foto selecionada). Também dá para colar uma imagem com Ctrl+V.</p><div class="grade" id="fotos"><p class="dica">Carregando…</p></div></div>
     ${T.logos ? `<div class="sec"><span class="sec-t salvia">Logo e símbolo</span><div class="grade">${B.LOGOS.map(l => `<button class="tile logo" style="background:${hexNome((/(terracota|creme|chocolate|salvia|mostarda)/.exec(l.replace('sobre-imagem', 'chocolate')) || [, 'creme'])[1]) || '#5A3A2E'}" data-logo="${l}"><img src="marca/${l}.svg" alt="${l}"></button>`).join('')}</div></div>` : ''}`;
@@ -1080,7 +1087,7 @@ function novoCarrossel() {
   pintarBases();
   const marcar = (sel, cb) => $(sel).onclick = ev => { const b = ev.target.closest('.opcao'); if (!b) return; $(sel).querySelectorAll('.opcao').forEach(x => x.classList.toggle('ativa', x === b)); cb(b.dataset.v); };
   marcar('#nFmt', v => formato = v); marcar('#nBase', v => base = v); marcar('#nTema', v => { temaId = v; pintarBases(); });
-  setTimeout(() => $('#nTit').focus(), 50);
+  setTimeout(() => $('#nTit')?.focus(), 50);
   $('#nCriar').onclick = async () => {
     const titulo = $('#nTit').value.trim() || 'Carrossel novo', T = TEMAS[temaId], cs = Object.values(T.combos);
     let slides;
@@ -1289,7 +1296,7 @@ function teclas(ev) {
   if (mod && kl === 'g') { ev.preventDefault(); ev.shiftKey ? desagrupar() : agrupar(); return; }
   if (mod && kl === 'a') { ev.preventDefault(); const i = slideAlvo(); if (i != null) selecionarVarios(i, [...raiz(i).children].filter(e => e.id !== '__ov' && !e.dataset.trava)); return; }
   if (mod && kl === 'd') { ev.preventDefault(); duplicarSel(); return; }
-  if (!mod && !ev.altKey) { const f = { v: 'sel', t: 'texto', r: 'ret', o: 'elipse', l: 'linha', a: 'seta', p: 'caneta' }[kl]; if (f) { ferramenta(f); return; } }
+  if (!mod && !ev.altKey) { const f = { v: 'sel', h: 'mao', t: 'texto', r: 'ret', o: 'elipse', l: 'linha', a: 'seta', p: 'caneta', b: 'lapis', c: 'comentario' }[kl]; if (f) { ferramenta(f); return; } }
   if (k === 'Escape') {
     if (st.ferramenta !== 'sel') return ferramenta('sel');
     if (st.dentro && st.sel) { const g = st.dentro; st.dentro = null; return selecionar(st.sel.i, g); }
@@ -1324,13 +1331,14 @@ function ligar() {
   $('#bDesfazer').onclick = () => desfazer(false); $('#bRefazer').onclick = () => desfazer(true);
   $('#bConferir').onclick = conferirTudo; $('#bBaixar').onclick = menuBaixar;
   $('#zMenos').onclick = () => mudarZoom(-.05); $('#zMais').onclick = () => mudarZoom(.05);
-  $('#ferramentas').innerHTML = Object.entries({ sel: '↖', texto: 'T', ret: '▭', elipse: '◯', linha: '╱', seta: '→', caneta: '✎' }).map(([f, s]) => `<button data-ferr="${f}" class="${f === 'sel' ? 'ativa' : ''}" title="${FERR[f]}">${s}</button>`).join('');
+  $('#ferramentas').innerHTML = Object.entries({ sel: '↖', mao: '✋', texto: 'T', ret: '▭', elipse: '◯', linha: '╱', seta: '→', caneta: '✒', lapis: '✎', comentario: '💬' }).map(([f, s]) => `<button data-ferr="${f}" class="${f === 'sel' ? 'ativa' : ''}" title="${FERR[f]}">${s}</button>`).join('');
   $('#ferramentas').onclick = ev => { const b = ev.target.closest('[data-ferr]'); if (b) ferramenta(b.dataset.ferr); };
   $('#bConta').textContent = (st.user.email || '?')[0].toUpperCase();
   $('#bConta').onclick = () => { abrirModal(`<h2>Sua conta</h2><p class="dica">${esc(st.user.email)}</p><div class="linha" style="justify-content:flex-start"><button class="btn" id="cSenha">Trocar senha</button><button class="btn perigo" id="cSair">Sair</button></div>`); $('#cSenha').onclick = () => trocarSenha(false); $('#cSair').onclick = async () => { await sb.auth.signOut(); location.reload(); }; };
   document.querySelectorAll('.aba').forEach(a => a.onclick = () => {
     document.querySelectorAll('.aba').forEach(x => x.classList.toggle('ativa', x === a));
-    ['editar', 'adicionar', 'camadas', 'carrossel'].forEach(n => $('#aba' + n[0].toUpperCase() + n.slice(1)).hidden = n !== a.dataset.aba);
+    document.querySelectorAll('.aba-corpo').forEach(c => c.hidden = c.id !== 'aba' + a.dataset.aba[0].toUpperCase() + a.dataset.aba.slice(1));
+    window.aoAba?.(a.dataset.aba);
     if (a.dataset.aba === 'adicionar') painelAdicionar(); if (a.dataset.aba === 'carrossel') painelCarrossel(); if (a.dataset.aba === 'camadas') painelCamadas();
   });
   const pe = $('#abaEditar');
@@ -1388,7 +1396,7 @@ function ligar() {
 }
 
 /* ---------------- Início ---------------- */
-(async function iniciar() {
+async function iniciar() {
   TEMAS = await (await fetch('temas/temas.json', { cache: 'no-cache' })).json();
   Object.values(TEMAS).forEach(t => t.cores.forEach(([n, h]) => { if (!HEX[n]) HEX[n] = h; }));
   if (!(await entrar())) return;
@@ -1398,4 +1406,7 @@ function ligar() {
   let alvo = location.hash.slice(1); try { alvo = alvo || localStorage.getItem('studio-ultimo'); } catch (e) {}
   if (alvo && st.lista[alvo] && !st.lista[alvo].arquivado) await abrir(alvo); else aplicarCarrossel(false);
   if (VEIO_DO_LINK) setTimeout(() => trocarSenha(true), 600);
-})();
+  window.aoIniciar?.();
+}
+/* Espera todos os scripts (studio-pro, studio-vetor, studio-junto) carregarem antes de ligar a interface. */
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();

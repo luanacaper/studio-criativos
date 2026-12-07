@@ -81,3 +81,12 @@ body { width: var(--w, 1080px); height: var(--h, 1350px); overflow: hidden; }
 
 /* Camadas ocultas não saem na arte */
 [data-oculto] { visibility: hidden !important; }
+
+/* v3: granulado, moldura de recorte, espaço negativo no layout automático */
+.granulado { position: absolute; inset: 0; pointer-events: none; z-index: 6; border-radius: inherit; mix-blend-mode: overlay; opacity: .3;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 260px 260px; }
+.recorte { overflow: hidden; display: block; }
+.recorte:not(.livre):not(.foto-cheia) { position: relative; }
+.recorte > img { display: block; max-width: none; object-fit: cover; }
+.gap-neg > * + * { margin-top: var(--gn); }
+.gap-neg.lin > * + * { margin-top: 0; margin-left: var(--gn); }
