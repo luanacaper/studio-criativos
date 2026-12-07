@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#C8603A">
 <title>Studio Criativos · Negócios Creators</title>
 <link rel="icon" href="marca/avatar-terracota.png">
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/modern-screenshot@4.6.0/dist/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="temas/nc-blocos.js"></script>
+<script src="temas/nc-blocos.js?v=2"></script>
 </head>
 <body>
 <div id="app" hidden>
@@ -25,7 +25,7 @@
       <button class="btn-topo" id="bDesfazer" title="Desfazer (Ctrl+Z)">↶</button>
       <button class="btn-topo" id="bRefazer" title="Refazer (Ctrl+Y)">↷</button>
       <button class="btn-topo salvia" id="bConferir" title="Conferir as regras da marca">✓ Conferir marca</button>
-      <button class="btn-topo mostarda" id="bBaixar">⬇ Baixar PNGs</button>
+      <button class="btn-topo mostarda" id="bBaixar">⬇ Baixar</button>
       <button class="btn-topo avatar" id="bConta" title="Conta"></button>
     </div>
   </header>
@@ -47,6 +47,7 @@
       <p>Crie um novo ou abra o exemplo da Negócios Creators.</p>
       <div class="linha"><button class="btn mostarda" id="bNovo2">+ Novo carrossel</button><button class="btn" id="bExemplo">Abrir exemplo</button></div>
     </div>
+    <div class="ferramentas" id="ferramentas" hidden></div>
     <div class="fila" id="fila"></div>
     <div class="zoom">
       <button id="zMenos" title="Diminuir">−</button><span id="zVal">40%</span><button id="zMais" title="Aumentar">+</button>
@@ -57,10 +58,12 @@
     <div class="abas" role="tablist">
       <button class="aba ativa" data-aba="editar" role="tab">Editar</button>
       <button class="aba" data-aba="adicionar" role="tab">Adicionar</button>
+      <button class="aba" data-aba="camadas" role="tab">Camadas</button>
       <button class="aba" data-aba="carrossel" role="tab">Carrossel</button>
     </div>
     <div class="aba-corpo" id="abaEditar"></div>
     <div class="aba-corpo" id="abaAdicionar" hidden></div>
+    <div class="aba-corpo" id="abaCamadas" hidden></div>
     <div class="aba-corpo" id="abaCarrossel" hidden></div>
   </aside>
 </div>
@@ -69,6 +72,6 @@
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <input type="file" id="arquivo" accept="image/*" hidden>
-<script src="studio.js"></script>
+<script src="studio.js?v=2"></script>
 </body>
 </html>
