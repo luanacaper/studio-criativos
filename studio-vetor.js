@@ -26,10 +26,20 @@ const SHADERS = {
   papel: { nome: 'Textura de papel', p: [['Fibras', .5, 0, 1], ['Manchas', .3, 0, 1], ['Granulado', .3, 0, 1]] },
   metal: { nome: 'Metal líquido', p: [['Faixas', 4, 1, 12], ['Distorção', .8, 0, 2], ['Brilho', .6, 0, 1]] },
   fumaca: { nome: 'Fumaça', p: [['Escala', 2.5, .5, 8], ['Detalhe', .6, 0, 1], ['Contraste', .5, 0, 1]] },
+  aurora: { nome: 'Aurora', p: [['Cortinas', 3, 1, 8], ['Ondulação', .6, 0, 2], ['Brilho', .6, 0, 1]] },
+  listras: { nome: 'Listras onduladas', p: [['Listras', 10, 2, 40], ['Ondulação', .4, 0, 2], ['Ângulo', 30, 0, 180]] },
+  celulas: { nome: 'Células (voronoi)', p: [['Tamanho', 6, 2, 24], ['Borda', .3, 0, 1], ['Variação', .7, 0, 1]] },
+  raios: { nome: 'Raios de sol', p: [['Raios', 16, 4, 48], ['Centro X', .5, 0, 1], ['Suavidade', .4, 0, 1]] },
+  agua: { nome: 'Cáusticas (água)', p: [['Escala', 4, 1, 12], ['Intensidade', .7, 0, 1.5], ['Distorção', .5, 0, 1.5]] },
+  mosaico: { nome: 'Mosaico pixel', p: [['Pixel', 40, 8, 160], ['Variação', .5, 0, 1], ['Rejunte', .1, 0, .4]] },
+  espiral: { nome: 'Espiral', p: [['Voltas', 5, 1, 20], ['Braços', 3, 1, 8], ['Torção', .5, 0, 2]] },
+  marmore: { nome: 'Mármore / tie-dye', p: [['Escala', 3, .5, 10], ['Turbulência', 1, 0, 3], ['Veios', .5, 0, 1]] },
+  radial: { nome: 'Degradê radial granulado', p: [['Centro X', .3, 0, 1], ['Centro Y', .3, 0, 1], ['Granulado', .3, 0, 1]] },
 };
 const TIPOS_SH = Object.keys(SHADERS);
 const FRAG = `precision highp float;
 uniform vec2 R; uniform vec3 C0; uniform vec3 C1; uniform vec3 C2; uniform vec3 C3; uniform float P0; uniform float P1; uniform float P2; uniform float S; uniform int T;
+vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)))+S)*43758.5453);}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+S*13.7)*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int k=0;k<6;k++){v+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
@@ -67,8 +77,31 @@ void main(){
   c=C0*(1.-P0*.18*(fib-.5)*2.)-vec3(P1*.18*smoothstep(.55,.8,man)); c=mix(c,C1,P1*.25*smoothstep(.6,.9,man)); c+= (h(px)-.5)*P2*.12;
  } else if(T==7){
   float t=fbm(p*1.5+S+fbm(p*2.+S)*P1); float b=abs(sin(t*P0*3.14)); b=pow(b,1.5); c=mix(C0,C1,b); c=mix(c,C2,pow(b,12.)*P2); c=mix(c,C3,smoothstep(.7,1.,1.-b)*.5);
- } else {
+ } else if(T==8){
   vec2 q=p*P0; float t=fbm(q+fbm(q+S)*1.5+S); t=mix(.5,t,1.+P2); t=pow(clamp(t,0.,1.),1.+P1); c=g4(t);
+ } else if(T==9){
+  c=mix(C0,C0*.6,uv.y); for(int k=0;k<3;k++){float fk=float(k); float x=p.x*P0*.6+fk*1.7+S; float y=.25+.18*fk+P1*.12*sin(x*2.+fbm(vec2(x,fk)+S)*4.);
+   float band=exp(-pow((uv.y-y)*7.,2.))*(.5+.5*fbm(vec2(p.x*P0*3.,fk)+S)); vec3 col=k==0?C1:(k==1?C2:C3); c+=col*band*(.5+P2);}
+ } else if(T==10){
+  float a=radians(P2); vec2 q=rot(uv-.5,a); float t=q.y*P0+sin(q.x*6.28*1.5+S)*P1+fbm(q*3.+S)*P1*.6; float k=fract(t); float idx=mod(floor(t),4.);
+  c=idx<1.?C0:(idx<2.?C1:(idx<3.?C2:C3)); c*=1.-.08*smoothstep(.88,1.,k);
+ } else if(T==11){
+  vec2 q=p*P0; vec2 i0=floor(q),f0=fract(q); float md=8.,md2=8.; vec2 best=vec2(0.);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)); vec2 o=h2(i0+g); vec2 r=g+o-f0; float d=dot(r,r); if(d<md){md2=md;md=d;best=i0+g;}else if(d<md2)md2=d;}
+  float e=sqrt(md2)-sqrt(md); float t=h(best)*P2+(1.-P2)*.5; float borda=smoothstep(0.,.02+P1*.12,e); c=mix(g4(t)*.35,g4(t),P1<.01?1.:borda);
+ } else if(T==12){
+  vec2 d=uv-vec2(P1,.5); d.x*=asp; float a=atan(d.y,d.x); float s=.5+.5*cos(a*P0+S); s=smoothstep(.5-P2*.5,.5+P2*.5,s); c=mix(C0,C1,s); c=mix(c,C2,exp(-length(d)*4.)*.7);
+ } else if(T==13){
+  vec2 q=p*P0; float t=0.; vec2 w=q+P2*vec2(fbm(q+S),fbm(q+S+3.)); for(int k=0;k<3;k++){float fk=float(k); vec2 g=w*(1.+fk*.5)+S*fk; t+=pow(abs(sin(g.x+sin(g.y*1.3))*sin(g.y+sin(g.x*1.1))),3.)*.6;}
+  c=mix(C0,C1,uv.y*.6+.2); c=mix(c,C2,clamp(t*P1,0.,1.)); c+=C3*pow(clamp(t*P1,0.,1.),4.)*.5;
+ } else if(T==14){
+  vec2 cell=floor(px/P0); vec2 f=fract(px/P0); float t=fbm(cell*P0/R*2.5+S)*.8+h(cell)*P1*.5; c=g4(clamp(t,0.,1.)); float rj=step(f.x,P2)+step(f.y,P2); c=mix(c,C3*.3+C0*.2,clamp(rj,0.,1.)*step(.001,P2));
+ } else if(T==15){
+  vec2 d=uv-.5; d.x*=asp; float r=length(d), a=atan(d.y,d.x); float t=fract((a/6.2832)*P1+log(r+.001)*P0*.3+r*P2*3.+S*.1); c=g4(t);
+ } else if(T==16){
+  vec2 q=p*P0; float t=fbm(q+fbm(q*1.7+S)*P1*2.); float v=abs(sin((q.x+q.y)*2.+t*8.*P1)); v=pow(v,mix(1.,.15,P2)); c=g4(t*1.1); c=mix(c,C3,(1.-v)*P2*.8);
+ } else {
+  vec2 d=uv-vec2(P0,P1); d.x*=asp; float t=clamp(length(d)*1.1,0.,1.); t+=(h(px)-.5)*P2*.5; c=g4(clamp(t,0.,.999));
  }
  gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;

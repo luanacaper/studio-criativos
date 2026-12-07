@@ -31,7 +31,14 @@ function sbFalso() {
 const sb = DEMO ? sbFalso() : window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit' } });
 const B = window.NC_BLOCOS;
 const BASE = new URL('./', location.href).href;
-const FORMATOS = { '4:5': [1080, 1350, 'Feed 4:5'], '1:1': [1080, 1080, 'Quadrado 1:1'], '9:16': [1080, 1920, 'Stories 9:16'], '1.91:1': [1200, 628, 'Horizontal 1,91:1'] };
+const FORMATOS = new Proxy({ '4:5': [1080, 1350, 'Feed 4:5'], '1:1': [1080, 1080, 'Quadrado 1:1'], '9:16': [1080, 1920, 'Stories 9:16'], '1.91:1': [1200, 628, 'Horizontal 1,91:1'], '16:9': [1920, 1080, 'Apresentação 16:9'], livre: [0, 0, 'Tamanho livre…'] }, {
+  /* Tamanho livre: formato "LARGURAxALTURA" (ex.: 1440x900). */
+  get(t, k) { if (k in t) return t[k]; const m = /^(\d{2,5})x(\d{2,5})$/.exec(String(k)); return m ? [+m[1], +m[2], `${m[1]}×${m[2]}`] : undefined; } });
+function pedirTamanho(atual) {
+  const v = prompt('Tamanho livre em pixels (largura x altura), ex.: 1440x900, 1200x1500, 2480x3508 (A4):', /x/.test(atual || '') ? atual : '1440x900');
+  const m = /^\s*(\d{2,5})\s*[x×*]\s*(\d{2,5})\s*$/i.exec(v || ''); if (!m) { if (v) toast('Use o formato largura x altura, ex.: 1440x900'); return null; }
+  return `${Math.min(6000, +m[1])}x${Math.min(6000, +m[2])}`;
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const novoId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -133,6 +140,7 @@ function ouvir() {
     if (p.eventType === 'DELETE') { delete st.lista[row.id]; desenharLista(); return; }
     st.lista[row.id] = row.data; desenharLista();
     if (row.id === st.carId && st.car && (row.data.versao || 0) !== (st.car.versao || 0)) {
+      if (window.aoMudarRemoto && window.aoMudarRemoto(row.data)) return;
       if (!st.sujo && !st.editando) { st.car = JSON.parse(JSON.stringify(row.data)); aplicarCarrossel(true); toast('Atualizado agora (outra tela ou o Claude).'); }
       else toast('Esse carrossel mudou em outro lugar. Suas mudanças daqui vão valer ao salvar.');
     }
@@ -1036,7 +1044,7 @@ function painelCarrossel() {
   const c = st.car, T = tema();
   p.innerHTML = `<div class="sec"><span class="sec-t terracota">Marca (tema)</span><div class="grupo-btn">${Object.entries(TEMAS).map(([k, t]) => `<button class="btn-seg ${(c.tema || 'nc') === k ? 'ativo' : ''}" data-tema="${k}">${esc(t.nome)}</button>`).join('')}</div>
       <p class="dica" style="margin-top:8px">O tema traz as cores, as fontes e os layouts de cada marca.</p></div>
-    <div class="sec"><span class="sec-t terracota">Formato</span><div class="grupo-btn">${Object.entries(FORMATOS).map(([k, f]) => `<button class="btn-seg ${c.formato === k ? 'ativo' : ''}" data-formato="${k}">${f[2]}</button>`).join('')}</div></div>
+    <div class="sec"><span class="sec-t terracota">Formato</span><div class="grupo-btn">${Object.entries(FORMATOS).map(([k, f]) => `<button class="btn-seg ${c.formato === k || (k === 'livre' && /x/.test(c.formato || '')) ? 'ativo' : ''}" data-formato="${k}">${k === 'livre' && /x/.test(c.formato || '') ? c.formato.replace('x', '×') : f[2]}</button>`).join('')}</div></div>
     <div class="sec"><span class="sec-t salvia">Fontes do Google</span>
       <div class="chips">${(T.fontes || []).map(f => `<span class="chip">${esc(f)} <small>tema</small></span>`).join('')}${(c.fontes || []).map((f, k) => `<span class="chip" style="font-family:'${esc(f.nome)}'">${esc(f.nome)} <button data-tirar-fonte="${k}" title="Tirar">×</button></span>`).join('')}</div>
       <div class="linha-campo"><input id="novaFonte" list="listaFontes" placeholder="Nome da fonte (ex.: Montserrat)"><button class="btn claro" id="addFonte">Adicionar</button></div>
@@ -1055,7 +1063,7 @@ function painelCarrossel() {
     if (!confirm('Trocar a marca deste carrossel? Os slides já feitos podem perder as cores da marca antiga. Para começar do zero, use “+ Novo”.')) return;
     antes('tema'); c.tema = b.dataset.tema; st.comboNovo = null; aplicarCarrossel(false); salvarLogo();
   });
-  p.querySelectorAll('[data-formato]').forEach(b => b.onclick = () => { antes('formato'); c.formato = b.dataset.formato; aplicarCarrossel(false); salvarLogo(); });
+  p.querySelectorAll('[data-formato]').forEach(b => b.onclick = () => { let f = b.dataset.formato; if (f === 'livre') { f = pedirTamanho(c.formato); if (!f) return; } antes('formato'); c.formato = f; aplicarCarrossel(false); salvarLogo(); });
   p.querySelectorAll('[data-tirar-fonte]').forEach(b => b.onclick = () => { antes('fonte'); c.fontes.splice(+b.dataset.tirarFonte, 1); aplicarCarrossel(false); salvarLogo(); });
   p.querySelectorAll('[data-tirar-cor]').forEach(b => b.onclick = () => { antes('cor'); c.cores.splice(+b.dataset.tirarCor, 1); aplicarCarrossel(false); salvarLogo(); });
   $('#addFonte').onclick = () => adicionarFonte($('#novaFonte').value);
@@ -1080,13 +1088,13 @@ function novoCarrossel() {
   abrirModal(`<h2>Novo carrossel</h2>
     <label class="f">Nome<input id="nTit" placeholder="Ex.: Mídia kit que marca responde"></label>
     <div class="f">Marca<div class="opcoes" id="nTema">${Object.entries(TEMAS).map(([k, t]) => `<button class="opcao ${k === temaId ? 'ativa' : ''}" data-v="${k}"><b>${esc(t.nome)}</b><span class="mini-paleta">${t.cores.slice(0, 5).map(c => `<i style="background:${c[1]}"></i>`).join('')}</span></button>`).join('')}</div></div>
-    <div class="f">Formato<div class="opcoes" id="nFmt">${Object.entries(FORMATOS).map(([k, f]) => `<button class="opcao ${k === formato ? 'ativa' : ''}" data-v="${k}"><b>${f[2]}</b>${f[0]}×${f[1]}</button>`).join('')}</div></div>
+    <div class="f">Formato<div class="opcoes" id="nFmt">${Object.entries(FORMATOS).map(([k, f]) => `<button class="opcao ${k === formato ? 'ativa' : ''}" data-v="${k}"><b>${f[2]}</b>${k === 'livre' ? 'você escolhe' : f[0] + '×' + f[1]}</button>`).join('')}</div></div>
     <div class="f">Começar com<div class="opcoes" id="nBase"></div></div>
     <button class="btn terracota" id="nCriar">Criar carrossel</button>`);
   const pintarBases = () => { if (temaId !== 'nc' && base === 'exemplo') base = 'simples'; $('#nBase').innerHTML = bases(); };
   pintarBases();
   const marcar = (sel, cb) => $(sel).onclick = ev => { const b = ev.target.closest('.opcao'); if (!b) return; $(sel).querySelectorAll('.opcao').forEach(x => x.classList.toggle('ativa', x === b)); cb(b.dataset.v); };
-  marcar('#nFmt', v => formato = v); marcar('#nBase', v => base = v); marcar('#nTema', v => { temaId = v; pintarBases(); });
+  marcar('#nFmt', v => { if (v === 'livre') { const t = pedirTamanho(formato); if (t) { formato = t; $('#nFmt [data-v=livre] b').textContent = t.replace('x', '×'); } } else formato = v; }); marcar('#nBase', v => base = v); marcar('#nTema', v => { temaId = v; pintarBases(); });
   setTimeout(() => $('#nTit')?.focus(), 50);
   $('#nCriar').onclick = async () => {
     const titulo = $('#nTit').value.trim() || 'Carrossel novo', T = TEMAS[temaId], cs = Object.values(T.combos);

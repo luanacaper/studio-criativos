@@ -47,6 +47,7 @@ function entrarCanal() {
   junto.eu = DEMO ? ch._key : email; junto.ch = ch;
   ch.on('presence', { event: 'sync' }, () => { junto.gente = ch.presenceState(); desenharGente(); })
     .on('broadcast', { event: 'cursor' }, ({ payload: p }) => cursorRemoto(p))
+    .on('broadcast', { event: 'slide' }, ({ payload: p }) => slideRemoto(p))
     .on('broadcast', { event: 'chat' }, ({ payload: p }) => { const c = junto.cursores[p.k]; if (c) { c.chat = p.texto; c.chatAte = Date.now() + (p.fim ? 5000 : 60000); desenharCursor(p.k); } })
     .on('broadcast', { event: 'coment' }, ({ payload: p }) => { if (p.carId === st.carId) carregarComentarios(); })
     .on('broadcast', { event: 'onde' }, ({ payload: p }) => { const g = junto.gente[p.k]; if (g && g[0]) { Object.assign(g[0], p); desenharGente(); seguir(p.k, true); } })
@@ -415,3 +416,162 @@ window.aoIniciar = function () {
   $('#tela').addEventListener('pointermove', ev => { if (ev.target.closest && !ev.target.closest('iframe') && junto.meuCursor && junto.meuCursor.i >= 0) { junto.meuCursor.i = -1; junto.ch?.send({ type: 'broadcast', event: 'cursor', payload: { k: junto.eu, carId: st.carId, i: -1, x: 0, y: 0 } }); } });
 };
 Object.assign(window, { exportarVideo, apresentar, alternarVer, carregarComentarios, junto, com });
+
+/* ================= Edição ao vivo em conjunto =================
+   Cada elemento do slide tem data-u (identidade). Toda mudança local manda o HTML do slide pelo canal (a cada ~100 ms,
+   inclusive durante o arraste). Quem recebe "costura" (morph) só o que mudou, sem recarregar o slide. No texto que a
+   pessoa está digitando, as duas versões se juntam letra por letra (merge de 3 vias) e o cursor fica no lugar. */
+const vivo = { aplicando: false, arrastando: null, pendente: {}, base: {}, ultimo: {}, t: {} };
+const novoU = () => Math.random().toString(36).slice(2, 7);
+function marcarUids(i) {
+  /* Sem data-u ainda: a identidade vem da posição (igual em todos os computadores). Repetido (cópia): ganha uma nova. */
+  const r = raiz(i); if (!r) return; const vistos = new Set();
+  const anda = (e, cam) => {
+    let u = e.dataset && e.dataset.u;
+    if (!u) u = 'p' + cam; else if (vistos.has(u)) u = novoU();
+    if (e.dataset.u !== u) e.dataset.u = u; vistos.add(u);
+    if (e.tagName.toLowerCase() === 'svg') return;
+    [...e.children].forEach((c, k) => anda(c, cam + '-' + k));
+  };
+  anda(r, '');
+}
+function htmlAtual(i) { const d = doc(i); if (!d) return ''; const c = limparClone(d.body.cloneNode(true)); return semMidia(c.innerHTML.trim()); }
+function enviarSlide(i, ja) {
+  if (vivo.aplicando || !junto.ch || !st.car || !st.car.slides[i]) return;
+  clearTimeout(vivo.t[i]);
+  const manda = () => {
+    const html = ja ? htmlAtual(i) : st.car.slides[i].html;
+    if (!html || html.length > 220000 || html === vivo.ultimo[i]) return; vivo.ultimo[i] = html;
+    junto.ch.send({ type: 'broadcast', event: 'slide', payload: { k: junto.eu, carId: st.carId, sid: st.car.slides[i].id, html } });
+  };
+  if (ja) manda(); else vivo.t[i] = setTimeout(manda, 90);
+}
+/* merge de 3 vias por região alterada (digitação simultânea no mesmo texto) */
+function regiao(a, b) { let p = 0; const n = Math.min(a.length, b.length); while (p < n && a[p] === b[p]) p++; let s = 0; while (s < n - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++; return [p, s]; }
+/* Trechos alterados de a para b: [{s, e, ins}] = troque a[s..e) por ins. Diferença letra a letra (LCS) no miolo. */
+function trechos(a, b) {
+  let p = 0; const n = Math.min(a.length, b.length); while (p < n && a[p] === b[p]) p++;
+  let q = 0; while (q < n - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  const A = a.slice(p, a.length - q), Bm = b.slice(p, b.length - q);
+  if (!A.length && !Bm.length) return [];
+  if (!A.length || !Bm.length || A.length * Bm.length > 3e6) return [{ s: p, e: a.length - q, ins: Bm }];
+  const N = A.length, M = Bm.length, L = Array.from({ length: N + 1 }, () => new Uint16Array(M + 1));
+  for (let x = N - 1; x >= 0; x--) for (let y = M - 1; y >= 0; y--) L[x][y] = A[x] === Bm[y] ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+  const hs = []; let x = 0, y = 0, cur = null;
+  const fecha = () => { if (cur) { hs.push(cur); cur = null; } };
+  while (x < N || y < M) {
+    if (x < N && y < M && A[x] === Bm[y]) { fecha(); x++; y++; }
+    else if (y < M && (x >= N || L[x][y + 1] >= L[x + 1][y])) { cur = cur || { s: p + x, e: p + x, ins: '' }; cur.ins += Bm[y]; y++; }
+    else { cur = cur || { s: p + x, e: p + x, ins: '' }; cur.e = p + x + 1; x++; }
+  }
+  fecha(); return hs;
+}
+/* Merge de 3 vias: aplica as mudanças dos outros e as suas sobre a base comum. Igual nos dois lados = aplica uma vez.
+   Mesmo trecho mexido diferente = fica o seu (ao terminar, o seu vai para os outros). */
+function merge3(base, meu, deles) {
+  if (deles === base || deles === meu) return meu; if (meu === base) return deles;
+  const T = trechos(base, deles), Mh = trechos(base, meu), todos = [];
+  for (const t of T) {
+    const igual = Mh.some(m => m.s === t.s && m.e === t.e && m.ins === t.ins);
+    const choca = Mh.some(m => (m.s < t.e && t.s < m.e) || (m.s === t.s && m.e === t.e && (m.s !== m.e || t.s !== t.e)) || (t.s === t.e && m.s < t.s && t.s < m.e) || (m.s === m.e && t.s < m.s && m.s < t.e));
+    if (!igual && !choca) todos.push({ ...t, de: 'deles' });
+  }
+  Mh.forEach(m => todos.push({ ...m, de: 'meu' }));
+  todos.sort((a, b) => a.s - b.s || a.e - b.e || (a.ins < b.ins ? -1 : a.ins > b.ins ? 1 : 0));
+  let out = '', pos = 0;
+  for (const h of todos) { if (h.s < pos) continue; out += base.slice(pos, h.s) + h.ins; pos = h.e; }
+  return out + base.slice(pos);
+}
+function caretEm(el) { const d = el.ownerDocument, s = d.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return null; const r = d.createRange(); r.selectNodeContents(el); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length; }
+function porCaret(el, pos) {
+  const d = el.ownerDocument, w = d.createTreeWalker(el, 4); let n, resto = pos;
+  while ((n = w.nextNode())) { if (resto <= n.length) { const r = d.createRange(); r.setStart(n, resto); r.collapse(true); const s = d.getSelection(); s.removeAllRanges(); s.addRange(r); return; } resto -= n.length; }
+}
+const CLS_ED = ['__sel', '__hov', '__multi', '__dentro'];
+function morph(a, b, proteger) {
+  if (a.nodeType !== 1 || b.nodeType !== 1) return;
+  const editando = st.editando && st.editando.el === a;
+  const protegido = proteger && proteger.has(a);
+  // atributos
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !['contenteditable', 'spellcheck', 'class'].includes(at.name) && !(protegido && at.name === 'style')) a.removeAttribute(at.name);
+  for (const at of [...b.attributes]) {
+    if (at.name === 'class') { const ed = CLS_ED.filter(c => a.classList.contains(c)); const v = [at.value, ...ed].join(' ').trim(); if (a.getAttribute('class') !== v) a.setAttribute('class', v); continue; }
+    if (protegido && at.name === 'style') continue;
+    if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  }
+  if (!b.hasAttribute('class')) { const ed = CLS_ED.filter(c => a.classList.contains(c)); if (ed.length) a.setAttribute('class', ed.join(' ')); else a.removeAttribute('class'); }
+  if (editando) {
+    const u = a.dataset.u, base = vivo.base[u] ?? a.innerHTML, meu = a.innerHTML, deles = b.innerHTML;
+    const novo = merge3(base, meu, deles); vivo.base[u] = deles; if (novo !== deles) vivo.juntou = true;
+    if (novo !== meu) { const tAntes = a.textContent, pos = caretEm(a); a.innerHTML = novo; const tDepois = a.textContent; const [pp] = regiao(tAntes, tDepois); if (pos != null) porCaret(a, pp < pos ? pos + (tDepois.length - tAntes.length) : pos); }
+    return;
+  }
+  if (a.tagName.toLowerCase() === 'svg') { if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; return; }
+  // filhos por identidade
+  const porU = {}; [...a.children].forEach(c => { if (c.dataset && c.dataset.u) porU[c.dataset.u] = c; });
+  const usados = new Set(); let k = 0;
+  for (const bn of [...b.childNodes]) {
+    let an;
+    if (bn.nodeType === 1 && bn.dataset.u && porU[bn.dataset.u] && porU[bn.dataset.u].tagName === bn.tagName) { an = porU[bn.dataset.u]; morph(an, bn, proteger); }
+    else if (bn.nodeType === 3) { const atual = a.childNodes[k]; if (atual && atual.nodeType === 3) { if (atual.data !== bn.data) atual.data = bn.data; an = atual; } else an = a.ownerDocument.createTextNode(bn.data); }
+    else if (bn.nodeType === 1) an = a.ownerDocument.importNode(bn, true);
+    else continue;
+    usados.add(an);
+    if (a.childNodes[k] !== an) a.insertBefore(an, a.childNodes[k] || null);
+    k++;
+  }
+  [...a.childNodes].slice(k).forEach(n => { if (!usados.has(n) && !(n.nodeType === 1 && (n.id === '__ov' || n.id === '__junto'))) n.remove(); });
+}
+function aplicarSlideRemoto(i, html, proteger) {
+  const d = doc(i), r = raiz(i); if (!d || !r) return false;
+  const t = d.createElement('template'); t.innerHTML = trocaMidia(html);
+  const nb = [...t.content.children].find(e => !['__ov', '__junto'].includes(e.id)); if (!nb) return false;
+  if (r === d.body || nb.tagName !== r.tagName) return false;
+  vivo.aplicando = true; vivo.juntou = false; let reenviar = false;
+  try {
+    morph(r, nb, proteger);
+    const selSumiu = st.sel && st.sel.i === i && !d.contains(st.sel.el);
+    if (selSumiu) selecionar(i, null); else if (st.sel && st.sel.i === i) desenharAlcas();
+    _serializarOrig(i); vivo.ultimo[i] = html; reenviar = vivo.juntou;
+    if (st.sel?.i === i && !st.editando) painelEditar();
+  } finally { vivo.aplicando = false; }
+  if (reenviar) enviarSlide(i); // o que juntou com o seu volta para os outros
+  return true;
+}
+function slideRemoto(p) {
+  if (p.carId !== st.carId || !st.car || p.k === junto.eu) return;
+  const i = st.car.slides.findIndex(s => s.id === p.sid); if (i < 0) return;
+  if (vivo.arrastando === i) { vivo.pendente[i] = p.html; return; }
+  vivo.ultimo[i] = p.html;
+  if (!aplicarSlideRemoto(i, p.html)) { st.car.slides[i].html = p.html; const fr = st.frames[i]; if (fr && !(st.editando && st.editando.i === i)) { fr.addEventListener('load', () => prepararFrame(fr, i), { once: true }); fr.srcdoc = docSlide(p.html); } }
+}
+/* Gravação de outra pessoa (ou do Claude) chegou pelo banco: costura slide a slide quando a estrutura é a mesma. */
+window.aoMudarRemoto = function (dados) {
+  if (!st.car || !dados || !Array.isArray(dados.slides)) return false;
+  const mesmos = dados.slides.length === st.car.slides.length && dados.slides.every((s, k) => s.id === st.car.slides[k].id);
+  const resto = ['formato', 'tema', 'css', 'titulo', 'legenda'].every(k => (dados[k] || '') === (st.car[k] || '')) && JSON.stringify(dados.fontes || []) === JSON.stringify(st.car.fontes || []) && JSON.stringify(dados.cores || []) === JSON.stringify(st.car.cores || []);
+  if (!mesmos || !resto) return false;
+  dados.slides.forEach((s, i) => { if (s.html !== st.car.slides[i].html && vivo.arrastando !== i) { if (!aplicarSlideRemoto(i, s.html)) st.car.slides[i].html = s.html; } });
+  st.car.versao = Math.max(st.car.versao || 0, dados.versao || 0); st.lista[st.carId] = dados;
+  return true;
+};
+const _serializarOrig = serializar;
+serializar = function (i) { if (!vivo.aplicando) marcarUids(i); _serializarOrig(i); if (!vivo.aplicando) enviarSlide(i); };
+ganchosFrame.push((fr, i) => {
+  const d = fr.contentDocument; marcarUids(i);
+  let ultimoMov = 0;
+  d.addEventListener('pointerdown', ev => { if (ev.button === 0 && st.ferramenta === 'sel' && !st.editando) { vivo.arrastando = i; clearTimeout(vivo.solta); vivo.solta = setTimeout(() => soltarVivo(i), 20000); } });
+  d.addEventListener('pointermove', ev => { if (vivo.arrastando === i && !ev.buttons) return soltarVivo(i); if (vivo.arrastando === i && ev.buttons === 1 && Date.now() - ultimoMov > 80) { ultimoMov = Date.now(); enviarSlide(i, true); } });
+  d.addEventListener('pointerup', () => soltarVivo(i));
+  d.addEventListener('focusin', ev => { const el = st.editando && st.editando.el; if (el && el.dataset.u) vivo.base[el.dataset.u] = el.innerHTML; });
+});
+function soltarVivo(i) {
+  if (vivo.arrastando !== i) return; vivo.arrastando = null; clearTimeout(vivo.solta);
+  const html = vivo.pendente[i]; delete vivo.pendente[i];
+  if (html) aplicarSlideRemoto(i, html, new Set(selEls()));
+}
+const _comecarEdicaoJ = comecarEdicao;
+comecarEdicao = function (i, el, ev) { marcarUids(i); _comecarEdicaoJ(i, el, ev); if (el.dataset.u) vivo.base[el.dataset.u] = el.innerHTML; };
+const _htmlLimpoJ = window.htmlLimpo || htmlLimpo;
+htmlLimpo = function (i) { return _htmlLimpoJ(i).replace(/\sdata-u="[^"]*"/g, ''); };
+
